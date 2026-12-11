@@ -5,7 +5,6 @@ import requests
 import unicodecsv
 from pandas import DataFrame
 from salesforce_bulk import SalesforceBulk
-from simple_salesforce import Salesforce
 
 from config import SALESFORCE
 from convert import (
@@ -110,10 +109,10 @@ class SalesforceConnection(object):
                 "status={}, body={}".format(r.status_code, response)
             )
         self.instance_url = response["instance_url"]
-        access_token = response["access_token"]
+        self.access_token = response["access_token"]
 
         self.headers = {
-            "Authorization": "Bearer {}".format(access_token),
+            "Authorization": "Bearer {}".format(self.access_token),
             "X-PrettyPrint": "1",
         }
 
@@ -192,14 +191,12 @@ def sf_data(query):
 
     """
 
-    USER = SALESFORCE["USERNAME"]
-    PASS = SALESFORCE["PASSWORD"]
-    TOKEN = SALESFORCE["TOKEN"]
-    HOST = SALESFORCE["HOST"]
-
-    sf = Salesforce(username=USER, password=PASS, security_token="")
-
-    bulk = SalesforceBulk(sessionId=sf.session_id, host=HOST)
+    # Reuse the OAuth access token for the Bulk API session. Bulk API v1
+    # accepts an OAuth token in its X-SFDC-Session header, so this avoids the
+    # SOAP login() call that Salesforce is retiring (ENG-112). The Bulk API
+    # must be called on the org's instance URL, not the login host.
+    conn = SalesforceConnection()
+    bulk = SalesforceBulk(sessionId=conn.access_token, host=conn.instance_url)
 
     print("Creating Opportunity job...")
     job = bulk.create_query_job("Opportunity", contentType="CSV")
